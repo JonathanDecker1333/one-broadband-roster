@@ -1,0 +1,18 @@
+{
+  "name": "One Broadband Security Roster",
+  "short_name": "OB Security",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#BFE7F5",
+  "theme_color": "#BFE7F5",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='96' fill='%2309090B'/%3E%3Crect x='24' y='24' width='464' height='464' rx='80' fill='none' stroke='%2369C8EA' stroke-width='20'/%3E%3Ctext x='256' y='310' font-family='sans-serif' font-weight='bold' font-size='210' fill='%23B8E9FA' text-anchor='middle'%3EOB%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#BFE7F5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="OB Security" />
+  <title>ONE BROADBAND SECURITY — Weekly Roster</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <script>
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-obsidian: #BFE7F5;
+      --bg-card: #09090B;
+      --bg-elevated: #18181D;
+      --bg-input: #0E0E11;
+      --gold-primary: #69C8EA;
+      --gold-bright: #B8E9FA;
+      --gold-dim: rgba(105, 200, 234, 0.3);
+      --gold-glow: rgba(105, 200, 234, 0.4);
+      --text-main: #F4F4F5;
+      --text-muted: #A1A1AA;
+      --border-subtle: #27272A;
+      --danger: #EF4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --early: #38BDF8;
+      --day: #86EFAC;
+      --night: #A78BFA;
+      --off: #71717A;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background-color: var(--bg-obsidian);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      line-height: 1.45;
+      min-height: 100vh;
+      padding-bottom: 48px;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    /* Live Incoming Notification Toast Banner */
+    #liveAlertBanner {
+      display: none;
+      position: sticky;
+      top: 10px;
+      z-index: 900;
+      background: linear-gradient(135deg, #10232B 0%, #09090B 100%);
+      border: 1.5px solid var(--gold-bright);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 20px var(--gold-glow);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      animation: slideDown 0.3s ease-out;
+    }
+
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .alert-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .alert-badge {
+      background: var(--gold-primary);
+      color: #09090B;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .alert-time {
+      font-size: 11px;
+      color: var(--gold-bright);
+      font-weight: 600;
+    }
+
+    .alert-body {
+      font-size: 13px;
+      color: var(--text-main);
+      font-weight: 500;
+    }
+
+    .alert-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 18px;
+      cursor: pointer;
+      padding: 0 4px;
+    }
+
+    header.app-header {
+      background: var(--bg-card);
+      border: 1px solid var(--gold-dim);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--gold-bright);
+      text-transform: uppercase;
+      user-select: none;
+      cursor: pointer;
+    }
+
+    .freetown-clock {
+      margin-top: 4px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .clock-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--gold-primary);
+      box-shadow: 0 0 8px var(--gold-primary);
+      display: inline-block;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-mini {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .btn-mini:hover {
+      border-color: var(--gold-primary);
+      color: var(--gold-bright);
+    }
+
+    .btn-mini.gold {
+      background: linear-gradient(135deg, var(--gold-primary), #2785A8);
+      color: #09090B;
+      border: none;
+      font-weight: 800;
+    }
+
+    .btn-mini.gold:hover {
+      filter: brightness(1.08);
+      color: #09090B;
+    }
+
+    .supervisor-bar {
+      display: none;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--gold-dim);
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .supervisor-bar.active {
+      display: flex;
+    }
+
+    .sup-badge {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--gold-bright);
+      background: rgba(105, 200, 234, 0.12);
+      border: 1px solid var(--gold-dim);
+      padding: 4px 10px;
+      border-radius: 8px;
+    }
+
+    .sup-links {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    .card.gold-border {
+      border-color: var(--gold-dim);
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--gold-primary);
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    #supervisorAddSection {
+      display: none;
+    }
+
+    #supervisorAddSection.active {
+      display: block;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 520px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 5px;
+    }
+
+    .input-box {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    .input-box:focus {
+      border-color: var(--gold-primary);
+    }
+
+    .days-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .days-header-row span {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .quick-day-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    .days-selector-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    @media (min-width: 560px) {
+      .days-selector-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    .day-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 11px;
+      padding: 8px 10px;
+      transition: all 0.15s ease;
+    }
+
+    .day-box.checked {
+      border-color: var(--gold-primary);
+      background: rgba(105, 200, 234, 0.12);
+    }
+
+    .day-check-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .day-check-row input[type="checkbox"] {
+      accent-color: var(--gold-primary);
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    .day-shift-select {
+      display: none;
+      width: 100%;
+      margin-top: 7px;
+      background: var(--bg-card);
+      color: var(--gold-bright);
+      border: 1px solid var(--gold-dim);
+      border-radius: 7px;
+      padding: 5px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    .day-box.checked .day-shift-select {
+      display: block;
+    }
+
+    .btn-primary-gold {
+      width: 100%;
+      background: linear-gradient(135deg, var(--gold-bright) 0%, var(--gold-primary) 100%);
+      color: #09090B;
+      border: none;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(105, 200, 234, 0.25);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-primary-gold:active {
+      transform: scale(0.99);
+    }
+
+    .counters-bar {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .counter-pill {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 10px 4px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .counter-pill.active,
+    .counter-pill:hover {
+      border-color: var(--gold-primary);
+      background: rgba(105, 200, 234, 0.12);
+    }
+
+    .counter-num {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--gold-bright);
+      line-height: 1.1;
+    }
+
+    .counter-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-top: 3px;
+      letter-spacing: 0.03em;
+    }
+
+    /* Search & Last Synced Meta */
+    .roster-toolbar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      align-items: center;
+    }
+
+    .last-sync-note {
+      font-size: 11.5px;
+      color: #18181B;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+
+    /* Guard Roster Cards */
+    .roster-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .guard-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      transition: all 0.25s ease;
+    }
+
+    .guard-card.flash-gold {
+      border-color: var(--gold-bright);
+      box-shadow: 0 0 22px rgba(105, 200, 234, 0.4);
+      background: #10232B;
+    }
+
+    .guard-left {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .guard-name {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text-main);
+      margin-bottom: 2px;
+      word-break: break-word;
+    }
+
+    .guard-location {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--gold-bright);
+      margin-bottom: 8px;
+    }
+
+    .guard-schedule-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .sched-tag {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+    }
+
+    .sched-tag.Early { border-color: rgba(56, 189, 248, 0.45); color: var(--early); }
+    .sched-tag.Day { border-color: rgba(245, 158, 11, 0.45); color: var(--day); }
+    .sched-tag.Night { border-color: rgba(167, 139, 250, 0.45); color: var(--night); }
+    .sched-tag.Off { border-color: rgba(113, 113, 122, 0.45); color: var(--off); }
+
+    .guard-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .mini-week-dots {
+      display: flex;
+      gap: 3px;
+    }
+
+    .day-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      font-size: 10px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-muted);
+    }
+
+    .day-dot.on {
+      background: var(--gold-primary);
+      color: #09090B;
+      border-color: var(--gold-bright);
+    }
+
+    .sup-card-actions {
+      display: none;
+      gap: 6px;
+    }
+
+    .sup-card-actions.active {
+      display: flex;
+    }
+
+    .btn-edit {
+      background: rgba(105, 200, 234, 0.14);
+      color: var(--gold-bright);
+      border: 1px solid var(--gold-dim);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-delete {
+      background: var(--danger-bg);
+      color: #FCA5A5;
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Bottom Supervisor Sync & Notify Button */
+    #bottomSyncSection {
+      display: none;
+      margin-top: 16px;
+    }
+
+    #bottomSyncSection.active {
+      display: block;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 34px 16px;
+      background: var(--bg-card);
+      border: 1px dashed var(--border-subtle);
+      border-radius: 14px;
+      color: var(--text-muted);
+      font-size: 13.5px;
+    }
+
+    /* Modals (PIN Unlock, Edit Guard, Change PIN) */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.84);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: var(--bg-card);
+      border: 1px solid var(--gold-primary);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 480px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 18px;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.9);
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--gold-bright);
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 14px;
+      justify-content: flex-end;
+    }
+
+    /* Toast Feedback */
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(80px);
+      background: var(--bg-elevated);
+      color: var(--gold-bright);
+      border: 1px solid var(--gold-primary);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 1200;
+      opacity: 0;
+      transition: all 0.25s ease;
+      pointer-events: none;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.8);
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Live Mobile Notification Alert Banner -->
+    <div id="liveAlertBanner" role="alert">
+      <div class="alert-header">
+        <span class="alert-badge">Roster Update Alert</span>
+        <span class="alert-time" id="alertTimeText"></span>
+        <button class="alert-close" onclick="dismissAlertBanner()" aria-label="Close alert">&times;</button>
+      </div>
+      <div class="alert-body" id="alertBodyText"></div>
+    </div>
+
+    <!-- Top Header (No Logo, No Offline Badge, 12-Hour Freetown Clock) -->
+    <header class="app-header">
+      <div class="header-top">
+        <div>
+          <h1 class="brand-title" id="brandTitleTrigger" title="One Broadband Security">ONE BROADBAND SECURITY</h1>
+          <div class="freetown-clock">
+            <span class="clock-dot"></span>
+            <span id="freetownClockDisplay">Loading Freetown Time...</span>
+          </div>
+        </div>
+
+        <div class="header-actions">
+          <button class="btn-mini gold" id="installAppBtn" style="display:none;" onclick="triggerInstallApp()">Install App</button>
+          <button class="btn-mini" id="enableNotifBtn" onclick="requestPhoneNotifications()">Enable Alerts</button>
+          <button class="btn-mini" onclick="copyRosterText()">Copy</button>
+          <button class="btn-mini" onclick="shareGuardAppLink()">Share</button>
+        </div>
+      </div>
+
+      <!-- Supervisor Portal Bar (Hidden in Normal Guard View) -->
+      <div class="supervisor-bar" id="supervisorBar">
+        <span class="sup-badge">SUPERVISOR MODE UNLOCKED</span>
+        <div class="sup-links">
+          <button class="btn-mini" onclick="copyGuardLink()">Copy Guard Link</button>
+          <button class="btn-mini" onclick="copySupervisorLink()">Copy Supervisor Link</button>
+          <button class="btn-mini" onclick="openChangePinModal()">Change PIN</button>
+          <button class="btn-mini" onclick="lockSupervisorMode()">Lock &amp; Exit</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Section 1: Supervisor Add Security & Working Days (Hidden in Normal Guard View) -->
+    <section class="card gold-border" id="supervisorAddSection">
+      <div class="section-title">
+        <span>Add Security &amp; Working Days</span>
+      </div>
+
+      <div class="form-grid">
+        <div class="field-group">
+          <label for="guardNameInput">Security Name</label>
+          <input type="text" id="guardNameInput" class="input-box" placeholder="e.g. Jonathan Decker" />
+        </div>
+        <div class="field-group">
+          <label for="guardLocationInput">Working Location</label>
+          <input type="text" id="guardLocationInput" class="input-box" placeholder="e.g. Juba" />
+        </div>
+      </div>
+
+      <div class="days-header-row">
+        <span>Tick Working Days (Sunday – Saturday) &amp; Choose Shift</span>
+        <div class="quick-day-btns">
+          <button type="button" class="btn-mini" onclick="setAllAddDays(true, 'Day')">All Days</button>
+          <button type="button" class="btn-mini" onclick="setAllAddDays(false, 'Day')">Clear</button>
+        </div>
+      </div>
+
+      <div class="days-selector-grid" id="addDaysGrid"></div>
+
+      <button type="button" class="btn-primary-gold" onclick="addSecurityMember()">+ Add Security to Roster</button>
+    </section>
+
+    <!-- Summary Counters Bar: Total | Early | Day | Night | Off -->
+    <div class="counters-bar" id="countersBar">
+      <div class="counter-pill active" data-filter="ALL" onclick="setShiftFilter('ALL')">
+        <div class="counter-num" id="countTotal">0</div>
+        <div class="counter-lbl">Total</div>
+      </div>
+      <div class="counter-pill" data-filter="Early" onclick="setShiftFilter('Early')">
+        <div class="counter-num" id="countEarly">0</div>
+        <div class="counter-lbl">Early</div>
+      </div>
+      <div class="counter-pill" data-filter="Day" onclick="setShiftFilter('Day')">
+        <div class="counter-num" id="countDay">0</div>
+        <div class="counter-lbl">Day</div>
+      </div>
+      <div class="counter-pill" data-filter="Night" onclick="setShiftFilter('Night')">
+        <div class="counter-num" id="countNight">0</div>
+        <div class="counter-lbl">Night</div>
+      </div>
+      <div class="counter-pill" data-filter="Off" onclick="setShiftFilter('Off')">
+        <div class="counter-num" id="countOff">0</div>
+        <div class="counter-lbl">Off</div>
+      </div>
+    </div>
+
+    <!-- Search & Sync Meta -->
+    <div class="roster-toolbar">
+      <input type="text" id="searchInput" class="input-box" placeholder="Search name, location, or day..." oninput="renderRoster()" />
+    </div>
+
+    <div class="last-sync-note">
+      <span id="lastUpdatedLabel">Weekly Schedule (Sun – Sat)</span>
+      <span id="activeFilterLabel">Showing: All</span>
+    </div>
+
+    <!-- Guard Roster Cards List -->
+    <div class="roster-list" id="rosterList"></div>
+
+    <!-- Bottom Supervisor Sync & Notify Button (Hidden in Normal Guard View) -->
+    <div id="bottomSyncSection">
+      <button type="button" class="btn-primary-gold" onclick="syncAndNotifyAllPhones()">
+        Sync &amp; Notify All Phones
+      </button>
+    </div>
+  </div>
+
+  <!-- Supervisor PIN Unlock Modal -->
+  <div class="modal-backdrop" id="pinModal">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span>Supervisor Portal Login</span>
+        <button class="alert-close" onclick="closePinModal()">&times;</button>
+      </div>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+        Enter your Supervisor PIN to add, edit, delete, or sync roster updates to all phones.
+      </p>
+      <div class="field-group">
+        <label for="pinInput">Supervisor PIN (Default: 1234)</label>
+        <input type="password" id="pinInput" class="input-box" inputmode="numeric" maxlength="8" placeholder="••••" onkeydown="if(event.key==='Enter') submitSupervisorPin()" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn-mini" onclick="closePinModal()">Cancel</button>
+        <button class="btn-mini gold" onclick="submitSupervisorPin()">Unlock Supervisor</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Security Modal -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span>Edit Security Schedule</span>
+        <button class="alert-close" onclick="closeEditModal()">&times;</button>
+      </div>
+      <input type="hidden" id="editGuardId" />
+      <div class="form-grid">
+        <div class="field-group">
+          <label for="editNameInput">Security Name</label>
+          <input type="text" id="editNameInput" class="input-box" />
+        </div>
+        <div class="field-group">
+          <label for="editLocationInput">Working Location</label>
+          <input type="text" id="editLocationInput" class="input-box" />
+        </div>
+      </div>
+      <div class="days-header-row">
+        <span>Working Days (Sunday – Saturday)</span>
+      </div>
+      <div class="days-selector-grid" id="editDaysGrid"></div>
+      <div class="modal-actions">
+        <button class="btn-mini" onclick="closeEditModal()">Cancel</button>
+        <button class="btn-mini gold" onclick="saveEditedGuard()">Save &amp; Sync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Change Supervisor PIN Modal -->
+  <div class="modal-backdrop" id="changePinModal">
+    <div class="modal-box">
+      <div class="modal-title">
+        <span>Change Supervisor PIN</span>
+        <button class="alert-close" onclick="closeChangePinModal()">&times;</button>
+      </div>
+      <div class="field-group" style="margin-bottom:10px;">
+        <label for="newPinInput">New Supervisor PIN (4–8 digits)</label>
+        <input type="password" id="newPinInput" class="input-box" inputmode="numeric" maxlength="8" placeholder="Enter new PIN" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn-mini" onclick="closeChangePinModal()">Cancel</button>
+        <button class="btn-mini gold" onclick="saveNewPin()">Update PIN</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Firebase Live Cloud Sync SDK (Graceful Offline Fallback Included) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const DAYS = [
+      { key: "Sun", label: "Sunday", short: "S" },
+      { key: "Mon", label: "Monday", short: "M" },
+      { key: "Tue", label: "Tuesday", short: "T" },
+      { key: "Wed", label: "Wednesday", short: "W" },
+      { key: "Thu", label: "Thursday", short: "T" },
+      { key: "Fri", label: "Friday", short: "F" },
+      { key: "Sat", label: "Saturday", short: "S" }
+    ];
+    const SHIFTS = ["Early", "Day", "Night", "Off"];
+
+    const STORAGE_KEY = "ob_security_roster_v1";
+    const PIN_KEY = "ob_security_sup_pin_v1";
+    const LAST_EVENT_KEY = "ob_security_last_event_v1";
+
+    let roster = [];
+    let isSupervisor = false;
+    let activeShiftFilter = "ALL";
+    let lastUpdatedAt = 0;
+    let lastEventId = localStorage.getItem(LAST_EVENT_KEY) || "";
+    let flashGuardId = null;
+    let deferredInstallPrompt = null;
+
+    let db = null;
+    let sharedDocRef = null;
+
+    function getFreetown12HrString(includeDate = true) {
+      const now = new Date();
+      const timeStr = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Africa/Freetown",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true
+      }).format(now);
+
+      if (!includeDate) return `${timeStr} GMT`;
+
+      const dateStr = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Africa/Freetown",
+        weekday: "short",
+        month: "short",
+        day: "numeric"
+      }).format(now);
+
+      return `${timeStr} GMT • ${dateStr}`;
+    }
+
+    function startFreetownClock() {
+      const el = document.getElementById("freetownClockDisplay");
+      const tick = () => {
+        el.textContent = getFreetown12HrString(true);
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    // 2. Build Sunday-Saturday Tick-Box Grids
+    function buildDaySelectorGrid(containerId, scheduleMap = {}) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = DAYS.map((d) => {
+        const assignedShift = scheduleMap[d.key] || "";
+        const isChecked = Boolean(assignedShift);
+        const optionsHtml = SHIFTS.map(
+          (s) => `<option value="${s}" ${assignedShift === s ? "selected" : ""}>${s}</option>`
+        ).join("");
+        return `
+          <div class="day-box ${isChecked ? "checked" : ""}" id="${containerId}_box_${d.key}">
+            <label class="day-check-row">
+              <input type="checkbox" id="${containerId}_chk_${d.key}" ${isChecked ? "checked" : ""}
+                onchange="window.toggleDayBox('${containerId}', '${d.key}')" />
+              <span>${d.label}</span>
+            </label>
+            <select class="day-shift-select" id="${containerId}_sel_${d.key}">
+              ${optionsHtml}
+            </select>
+          </div>
+        `;
+      }).join("");
+    }
+
+    window.toggleDayBox = (containerId, dayKey) => {
+      const chk = document.getElementById(`${containerId}_chk_${dayKey}`);
+      const box = document.getElementById(`${containerId}_box_${dayKey}`);
+      if (chk.checked) {
+        box.classList.add("checked");
+      } else {
+        box.classList.remove("checked");
+      }
+    };
+
+    window.setAllAddDays = (checked, defaultShift = "Day") => {
+      DAYS.forEach((d) => {
+        const chk = document.getElementById(`addDaysGrid_chk_${d.key}`);
+        const sel = document.getElementById(`addDaysGrid_sel_${d.key}`);
+        const box = document.getElementById(`addDaysGrid_box_${d.key}`);
+        chk.checked = checked;
+        if (checked) {
+          sel.value = defaultShift;
+          box.classList.add("checked");
+        } else {
+          box.classList.remove("checked");
+        }
+      });
+    };
+
+    function readDaySchedule(containerId) {
+      const schedule = {};
+      DAYS.forEach((d) => {
+        const chk = document.getElementById(`${containerId}_chk_${d.key}`);
+        const sel = document.getElementById(`${containerId}_sel_${d.key}`);
+        if (chk && chk.checked) {
+          schedule[d.key] = sel.value || "Day";
+        }
+      });
+      return schedule;
+    }
+
+    // 3. Local Storage & Multi-Phone Cloud Sync
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          roster = Array.isArray(parsed.roster) ? parsed.roster : [];
+          lastUpdatedAt = parsed.updatedAt || 0;
+          if (parsed.lastSyncText) {
+            document.getElementById("lastUpdatedLabel").textContent = parsed.lastSyncText;
+          }
+        }
+      } catch (e) {
+        roster = [];
+      }
+    }
+
+    async function persistAndBroadcast(alertMessage, highlightId = null) {
+      const nowMs = Date.now();
+      const time12 = getFreetown12HrString(false);
+      const eventId = `evt_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
+      const syncLabel = `Last synced: ${time12}`;
+
+      lastUpdatedAt = nowMs;
+      lastEventId = eventId;
+      localStorage.setItem(LAST_EVENT_KEY, eventId);
+
+      const payload = {
+        roster,
+        updatedAt: nowMs,
+        lastSyncText: syncLabel,
+        event: {
+          id: eventId,
+          message: alertMessage,
+          time: time12
+        }
+      };
+
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      document.getElementById("lastUpdatedLabel").textContent = syncLabel;
+
+      if (highlightId) {
+        flashGuardId = highlightId;
+        setTimeout(() => { flashGuardId = null; }, 2600);
+      }
+
+      renderRoster();
+
+      // Push to Firestore if configured
+      if (sharedDocRef) {
+        try {
+          await Promise.race([
+            setDoc(sharedDocRef, payload),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3500))
+          ]);
+        } catch (e) {
+          // Saved locally; will sync when connection is active
+        }
+      }
+    }
+
+    function applyIncomingPayload(data) {
+      if (!data || !Array.isArray(data.roster)) return;
+      if ((data.updatedAt || 0) <= lastUpdatedAt) return;
+
+      roster = data.roster;
+      lastUpdatedAt = data.updatedAt;
+      if (data.lastSyncText) {
+        document.getElementById("lastUpdatedLabel").textContent = data.lastSyncText;
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      renderRoster();
+
+      if (data.event && data.event.id && data.event.id !== lastEventId) {
+        lastEventId = data.event.id;
+        localStorage.setItem(LAST_EVENT_KEY, lastEventId);
+        triggerIncomingPhoneAlert(data.event.message, data.event.time);
+      }
+    }
+
+    // Cross-tab storage listener for instant local preview testing
+    window.addEventListener("storage", (e) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        try {
+          applyIncomingPayload(JSON.parse(e.newValue));
+        } catch (_) {}
+      }
+    });
+
+    async function initCloudSync() {
+      try {
+        if (typeof __firebase_config === "undefined" || !__firebase_config) return;
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+        const appId = typeof __app_id !== "undefined" ? __app_id : "one-broadband-security";
+
+        await Promise.race([
+          (async () => {
+            if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+              await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+              await signInAnonymously(auth);
+            }
+          })(),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("auth-timeout")), 3500))
+        ]);
+
+        sharedDocRef = doc(db, "artifacts", appId, "public", "data", "roster", "weekly_schedule");
+        onSnapshot(sharedDocRef, (snap) => {
+          if (snap.exists()) {
+            applyIncomingPayload(snap.data());
+          }
+        });
+      } catch (err) {
+        // Offline / standalone GitHub Pages mode continues seamlessly via localStorage
+      }
+    }
+
+    // 4. Phone Push Notifications & Audio/Vibrate Alert
+    window.requestPhoneNotifications = async () => {
+      if (!("Notification" in window)) {
+        showToast("In-app alerts active on this device");
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === "granted") {
+        document.getElementById("enableNotifBtn").textContent = "Alerts On";
+        showToast("Phone notifications enabled");
+      } else {
+        showToast("Allow notifications in browser settings");
+      }
+    };
+
+    function triggerIncomingPhoneAlert(message, timeStr) {
+      const banner = document.getElementById("liveAlertBanner");
+      document.getElementById("alertBodyText").textContent = message;
+      document.getElementById("alertTimeText").textContent = timeStr || getFreetown12HrString(false);
+      banner.style.display = "block";
+
+      if (navigator.vibrate) {
+        navigator.vibrate([180, 90, 180]);
+      }
+
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.16);
+      } catch (_) {}
+
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification("ONE BROADBAND SECURITY", { body: message });
+        } catch (_) {}
+      }
+    }
+
+    window.dismissAlertBanner = () => {
+      document.getElementById("liveAlertBanner").style.display = "none";
+    };
+
+    // 5. Supervisor Add / Edit / Delete / Sync Actions
+    window.addSecurityMember = async () => {
+      if (!isSupervisor) return;
+      const nameEl = document.getElementById("guardNameInput");
+      const locEl = document.getElementById("guardLocationInput");
+      const name = nameEl.value.trim();
+      const location = locEl.value.trim();
+      const schedule = readDaySchedule("addDaysGrid");
+
+      if (!name) {
+        showToast("Enter the security guard's name");
+        nameEl.focus();
+        return;
+      }
+      if (!location) {
+        showToast("Enter the working location");
+        locEl.focus();
+        return;
+      }
+      if (Object.keys(schedule).length === 0) {
+        showToast("Tick at least one working day (Sun–Sat)");
+        return;
+      }
+
+      const id = `sec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      roster.unshift({ id, name, location, schedule });
+
+      nameEl.value = "";
+      locEl.value = "";
+      setAllAddDays(false);
+      activeShiftFilter = "ALL";
+      updateFilterPills();
+
+      await persistAndBroadcast(`Added ${name} (${location}) to the weekly roster.`, id);
+      showToast(`${name} added & synced`);
+    };
+
+    window.openEditModal = (id) => {
+      if (!isSupervisor) return;
+      const member = roster.find((m) => m.id === id);
+      if (!member) return;
+      document.getElementById("editGuardId").value = member.id;
+      document.getElementById("editNameInput").value = member.name;
+      document.getElementById("editLocationInput").value = member.location;
+      buildDaySelectorGrid("editDaysGrid", member.schedule || {});
+      document.getElementById("editModal").classList.add("open");
+    };
+
+    window.closeEditModal = () => {
+      document.getElementById("editModal").classList.remove("open");
+    };
+
+    window.saveEditedGuard = async () => {
+      if (!isSupervisor) return;
+      const id = document.getElementById("editGuardId").value;
+      const name = document.getElementById("editNameInput").value.trim();
+      const location = document.getElementById("editLocationInput").value.trim();
+      const schedule = readDaySchedule("editDaysGrid");
+
+      if (!name || !location || Object.keys(schedule).length === 0) {
+        showToast("Name, location, and at least 1 day are required");
+        return;
+      }
+
+      const idx = roster.findIndex((m) => m.id === id);
+      if (idx === -1) return;
+
+      roster[idx] = { ...roster[idx], name, location, schedule };
+      closeEditModal();
+      await persistAndBroadcast(`Updated schedule for ${name} at ${location}.`, id);
+      showToast(`Updated ${name}`);
+    };
+
+    window.deleteGuard = async (id) => {
+      if (!isSupervisor) return;
+      const member = roster.find((m) => m.id === id);
+      if (!member) return;
+      if (!confirm(`Remove ${member.name} (${member.location}) from the roster?`)) return;
+
+      roster = roster.filter((m) => m.id !== id);
+      await persistAndBroadcast(`Removed ${member.name} from the security roster.`);
+      showToast(`${member.name} removed`);
+    };
+
+    window.syncAndNotifyAllPhones = async () => {
+      if (!isSupervisor) return;
+      const msg = `Supervisor synced the latest One Broadband Security roster (${roster.length} guard${roster.length === 1 ? "" : "s"}).`;
+      await persistAndBroadcast(msg);
+      triggerIncomingPhoneAlert(msg, getFreetown12HrString(false));
+      showToast("Roster synced & alert sent to all phones");
+    };
+
+    // 6. Counters & Filtering
+    window.setShiftFilter = (filter) => {
+      activeShiftFilter = filter;
+      updateFilterPills();
+      renderRoster();
+    };
+
+    function updateFilterPills() {
+      document.querySelectorAll(".counter-pill").forEach((pill) => {
+        pill.classList.toggle("active", pill.dataset.filter === activeShiftFilter);
+      });
+      document.getElementById("activeFilterLabel").textContent =
+        activeShiftFilter === "ALL" ? "Showing: All" : `Filter: ${activeShiftFilter} Shift`;
+    }
+
+    function updateCounters() {
+      let early = 0, day = 0, night = 0, off = 0;
+      roster.forEach((m) => {
+        const shifts = Object.values(m.schedule || {});
+        if (shifts.includes("Early")) early++;
+        if (shifts.includes("Day")) day++;
+        if (shifts.includes("Night")) night++;
+        if (shifts.includes("Off")) off++;
+      });
+      document.getElementById("countTotal").textContent = roster.length;
+      document.getElementById("countEarly").textContent = early;
+      document.getElementById("countDay").textContent = day;
+      document.getElementById("countNight").textContent = night;
+      document.getElementById("countOff").textContent = off;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    window.renderRoster = () => {
+      updateCounters();
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const listEl = document.getElementById("rosterList");
+
+      const filtered = roster.filter((m) => {
+        const schedEntries = Object.entries(m.schedule || {});
+        if (activeShiftFilter !== "ALL") {
+          const hasShift = schedEntries.some(([, shift]) => shift === activeShiftFilter);
+          if (!hasShift) return false;
+        }
+        if (!query) return true;
+        const daysText = schedEntries
+          .map(([k, s]) => `${DAYS.find((d) => d.key === k)?.label || k} ${s}`)
+          .join(" ")
+          .toLowerCase();
+        return (
+          m.name.toLowerCase().includes(query) ||
+          m.location.toLowerCase().includes(query) ||
+          daysText.includes(query)
+        );
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="empty-state">
+            ${roster.length === 0
+              ? "No security guards added yet. The weekly schedule will appear here as soon as the Supervisor adds names."
+              : "No guards match your current filter or search."}
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((m) => {
+        const tagsHtml = DAYS.filter((d) => m.schedule && m.schedule[d.key])
+          .map((d) => {
+            const shift = m.schedule[d.key];
+            return `<span class="sched-tag ${escapeHtml(shift)}">${d.label} — ${escapeHtml(shift)}</span>`;
+          })
+          .join("");
+
+        const dotsHtml = DAYS.map((d) => {
+          const isOn = Boolean(m.schedule && m.schedule[d.key]);
+          return `<span class="day-dot ${isOn ? "on" : ""}" title="${d.label}">${d.short}</span>`;
+        }).join("");
+
+        return `
+          <div class="guard-card ${flashGuardId === m.id ? "flash-gold" : ""}">
+            <div class="guard-left">
+              <div class="guard-name">${escapeHtml(m.name)}</div>
+              <div class="guard-location">Site: ${escapeHtml(m.location)}</div>
+              <div class="guard-schedule-tags">${tagsHtml}</div>
+            </div>
+            <div class="guard-right">
+              <div class="mini-week-dots">${dotsHtml}</div>
+              <div class="sup-card-actions ${isSupervisor ? "active" : ""}">
+                <button class="btn-edit" onclick="openEditModal('${m.id}')">Edit</button>
+                <button class="btn-delete" onclick="deleteGuard('${m.id}')">Delete</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    };
+
+    // 7. Supervisor PIN Separation (?supervisor=1 or 5-Tap Header)
+    function getSavedPin() {
+      return localStorage.getItem(PIN_KEY) || "1234";
+    }
+
+    function setSupervisorState(unlocked) {
+      isSupervisor = unlocked;
+      document.getElementById("supervisorBar").classList.toggle("active", unlocked);
+      document.getElementById("supervisorAddSection").classList.toggle("active", unlocked);
+      document.getElementById("bottomSyncSection").classList.toggle("active", unlocked);
+      renderRoster();
+    }
+
+    window.openPinModal = () => {
+      document.getElementById("pinInput").value = "";
+      document.getElementById("pinModal").classList.add("open");
+      setTimeout(() => document.getElementById("pinInput").focus(), 80);
+    };
+
+    window.closePinModal = () => {
+      document.getElementById("pinModal").classList.remove("open");
+    };
+
+    window.submitSupervisorPin = () => {
+      const entered = document.getElementById("pinInput").value.trim();
+      if (entered === getSavedPin()) {
+        closePinModal();
+        setSupervisorState(true);
+        showToast("Supervisor Portal unlocked");
+      } else {
+        showToast("Incorrect Supervisor PIN");
+      }
+    };
+
+    window.lockSupervisorMode = () => {
+      setSupervisorState(false);
+      showToast("Switched to Guard View");
+    };
+
+    window.openChangePinModal = () => {
+      document.getElementById("newPinInput").value = "";
+      document.getElementById("changePinModal").classList.add("open");
+    };
+
+    window.closeChangePinModal = () => {
+      document.getElementById("changePinModal").classList.remove("open");
+    };
+
+    window.saveNewPin = () => {
+      const np = document.getElementById("newPinInput").value.trim();
+      if (np.length < 4) {
+        showToast("PIN must be at least 4 digits");
+        return;
+      }
+      localStorage.setItem(PIN_KEY, np);
+      closeChangePinModal();
+      showToast("Supervisor PIN updated");
+    };
+
+    // Secret 5-tap trigger on header title
+    let tapCount = 0;
+    let tapTimer = null;
+    document.getElementById("brandTitleTrigger").addEventListener("click", () => {
+      if (isSupervisor) return;
+      tapCount++;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => { tapCount = 0; }, 1600);
+      if (tapCount >= 5) {
+        tapCount = 0;
+        openPinModal();
+      }
+    });
+
+    // 8. Copy & Share Helpers
+    function getCleanGuardUrl() {
+      return window.location.href.split("?")[0];
+    }
+
+    function getSupervisorUrl() {
+      return `${getCleanGuardUrl()}?supervisor=1`;
+    }
+
+    window.copyGuardLink = () => {
+      navigator.clipboard?.writeText(getCleanGuardUrl());
+      showToast("Guard App Link copied");
+    };
+
+    window.copySupervisorLink = () => {
+      navigator.clipboard?.writeText(getSupervisorUrl());
+      showToast("Private Supervisor Link copied");
+    };
+
+    window.shareGuardAppLink = async () => {
+      const url = getCleanGuardUrl();
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: "ONE BROADBAND SECURITY",
+            text: "Open the One Broadband Security weekly roster app:",
+            url
+          });
+          return;
+        } catch (_) {}
+      }
+      navigator.clipboard?.writeText(url);
+      showToast("Team app link copied");
+    };
+
+    window.copyRosterText = () => {
+      const header = `ONE BROADBAND SECURITY — WEEKLY ROSTER (${getFreetown12HrString(true)})\n`;
+      if (roster.length === 0) {
+        navigator.clipboard?.writeText(header + "No guards scheduled yet.");
+        showToast("Copied empty roster header");
+        return;
+      }
+      const lines = roster.map((m, i) => {
+        const sched = DAYS.filter((d) => m.schedule && m.schedule[d.key])
+          .map((d) => `${d.label}: ${m.schedule[d.key]}`)
+          .join(", ");
+        return `${i + 1}. ${m.name} (${m.location}) — ${sched}`;
+      });
+      navigator.clipboard?.writeText(header + lines.join("\n"));
+      showToast("Weekly roster copied");
+    };
+
+    // 9. PWA Install Prompt
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      document.getElementById("installAppBtn").style.display = "inline-flex";
+    });
+
+    window.triggerInstallApp = async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      document.getElementById("installAppBtn").style.display = "none";
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    // Boot Sequence
+    startFreetownClock();
+    buildDaySelectorGrid("addDaysGrid", {});
+    loadLocalState();
+    renderRoster();
+    initCloudSync();
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      document.getElementById("enableNotifBtn").textContent = "Alerts On";
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("supervisor") === "1") {
+      openPinModal();
+    }
+  </script>
+</body>
+</html>
