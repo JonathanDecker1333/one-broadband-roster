@@ -1,4 +1,4 @@
-const CACHE_NAME = "ob-security-v2";
+const CACHE_NAME = "ob-security-v3";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./firebase-config.js"];
 
 self.addEventListener("install", (event) => {

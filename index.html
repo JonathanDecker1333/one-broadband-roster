@@ -386,8 +386,27 @@
       outline: none;
     }
 
-    .day-box.checked .day-shift-select {
+    .day-location-input {
+      display: none;
+      width: 100%;
+      margin-top: 6px;
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--gold-dim);
+      border-radius: 7px;
+      padding: 5px 6px;
+      font-size: 12px;
+      outline: none;
+      box-sizing: border-box;
+    }
+
+    .day-box.checked .day-shift-select,
+    .day-box.checked .day-location-input {
       display: block;
+    }
+
+    .day-location-input::placeholder {
+      color: var(--text-muted);
     }
 
     .btn-primary-gold {
@@ -521,7 +540,7 @@
     .sched-tag {
       font-size: 11.5px;
       font-weight: 700;
-      padding: 3px 8px;
+      padding: 5px 8px;
       border-radius: 7px;
       background: var(--bg-elevated);
       border: 1px solid var(--border-subtle);
@@ -743,10 +762,6 @@
           <label for="guardNameInput">Security Name</label>
           <input type="text" id="guardNameInput" class="input-box" placeholder="e.g. Jonathan Decker" />
         </div>
-        <div class="field-group">
-          <label for="guardLocationInput">Working Location</label>
-          <input type="text" id="guardLocationInput" class="input-box" placeholder="e.g. Juba" />
-        </div>
       </div>
 
       <div class="days-header-row">
@@ -844,10 +859,6 @@
         <div class="field-group">
           <label for="editNameInput">Security Name</label>
           <input type="text" id="editNameInput" class="input-box" />
-        </div>
-        <div class="field-group">
-          <label for="editLocationInput">Working Location</label>
-          <input type="text" id="editLocationInput" class="input-box" />
         </div>
       </div>
       <div class="days-header-row">
@@ -953,7 +964,9 @@
     function buildDaySelectorGrid(containerId, scheduleMap = {}) {
       const container = document.getElementById(containerId);
       container.innerHTML = DAYS.map((d) => {
-        const assignedShift = scheduleMap[d.key] || "";
+        const assignment = scheduleMap[d.key];
+        const assignedShift = typeof assignment === "string" ? assignment : (assignment?.shift || "");
+        const assignedLocation = typeof assignment === "string" ? "" : (assignment?.location || "");
         const isChecked = Boolean(assignedShift);
         const optionsHtml = SHIFTS.map(
           (s) => `<option value="${s}" ${assignedShift === s ? "selected" : ""}>${s}</option>`
@@ -968,6 +981,9 @@
             <select class="day-shift-select" id="${containerId}_sel_${d.key}">
               ${optionsHtml}
             </select>
+            <input class="day-location-input" id="${containerId}_loc_${d.key}"
+              type="text" maxlength="80" value="${escapeHtml(assignedLocation)}"
+              placeholder="Working site" />
           </div>
         `;
       }).join("");
@@ -1003,8 +1019,12 @@
       DAYS.forEach((d) => {
         const chk = document.getElementById(`${containerId}_chk_${d.key}`);
         const sel = document.getElementById(`${containerId}_sel_${d.key}`);
+        const loc = document.getElementById(`${containerId}_loc_${d.key}`);
         if (chk && chk.checked) {
-          schedule[d.key] = sel.value || "Day";
+          schedule[d.key] = {
+            shift: sel.value || "Day",
+            location: loc.value.trim()
+          };
         }
       });
       return schedule;
@@ -1272,9 +1292,7 @@
     window.addSecurityMember = async () => {
       if (!isSupervisor) return;
       const nameEl = document.getElementById("guardNameInput");
-      const locEl = document.getElementById("guardLocationInput");
       const name = nameEl.value.trim();
-      const location = locEl.value.trim();
       const schedule = readDaySchedule("addDaysGrid");
 
       if (!name) {
@@ -1282,26 +1300,28 @@
         nameEl.focus();
         return;
       }
-      if (!location) {
-        showToast("Enter the working location");
-        locEl.focus();
-        return;
-      }
       if (Object.keys(schedule).length === 0) {
         showToast("Tick at least one working day (Sun–Sat)");
         return;
       }
+      const missingLocationDay = DAYS.find((d) =>
+        schedule[d.key] && !schedule[d.key].location
+      );
+      if (missingLocationDay) {
+        showToast(`Enter a working site for ${missingLocationDay.label}`);
+        document.getElementById(`addDaysGrid_loc_${missingLocationDay.key}`).focus();
+        return;
+      }
 
       const id = `sec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      roster.unshift({ id, name, location, schedule });
+      roster.unshift({ id, name, location: "", schedule });
 
       nameEl.value = "";
-      locEl.value = "";
       setAllAddDays(false);
       activeShiftFilter = "ALL";
       updateFilterPills();
 
-      await persistAndBroadcast(`Added ${name} (${location}) to the weekly roster.`, id);
+      await persistAndBroadcast(`Added ${name} to the weekly roster.`, id);
       showToast(`${name} added & synced`);
     };
 
@@ -1311,8 +1331,16 @@
       if (!member) return;
       document.getElementById("editGuardId").value = member.id;
       document.getElementById("editNameInput").value = member.name;
-      document.getElementById("editLocationInput").value = member.location;
-      buildDaySelectorGrid("editDaysGrid", member.schedule || {});
+      const scheduleForGrid = {};
+      DAYS.forEach((d) => {
+        const assignment = member.schedule?.[d.key];
+        if (typeof assignment === "string") {
+          scheduleForGrid[d.key] = { shift: assignment, location: member.location || "" };
+        } else if (assignment) {
+          scheduleForGrid[d.key] = assignment;
+        }
+      });
+      buildDaySelectorGrid("editDaysGrid", scheduleForGrid);
       document.getElementById("editModal").classList.add("open");
     };
 
@@ -1324,20 +1352,27 @@
       if (!isSupervisor) return;
       const id = document.getElementById("editGuardId").value;
       const name = document.getElementById("editNameInput").value.trim();
-      const location = document.getElementById("editLocationInput").value.trim();
       const schedule = readDaySchedule("editDaysGrid");
 
-      if (!name || !location || Object.keys(schedule).length === 0) {
-        showToast("Name, location, and at least 1 day are required");
+      if (!name || Object.keys(schedule).length === 0) {
+        showToast("Name and at least 1 day are required");
+        return;
+      }
+      const missingLocationDay = DAYS.find((d) =>
+        schedule[d.key] && !schedule[d.key].location
+      );
+      if (missingLocationDay) {
+        showToast(`Enter a working site for ${missingLocationDay.label}`);
+        document.getElementById(`editDaysGrid_loc_${missingLocationDay.key}`).focus();
         return;
       }
 
       const idx = roster.findIndex((m) => m.id === id);
       if (idx === -1) return;
 
-      roster[idx] = { ...roster[idx], name, location, schedule };
+      roster[idx] = { ...roster[idx], name, location: "", schedule };
       closeEditModal();
-      await persistAndBroadcast(`Updated schedule for ${name} at ${location}.`, id);
+      await persistAndBroadcast(`Updated schedule for ${name}.`, id);
       showToast(`Updated ${name}`);
     };
 
@@ -1378,7 +1413,9 @@
     function updateCounters() {
       let early = 0, day = 0, night = 0, off = 0;
       roster.forEach((m) => {
-        const shifts = Object.values(m.schedule || {});
+        const shifts = Object.values(m.schedule || {}).map((assignment) =>
+          typeof assignment === "string" ? assignment : assignment?.shift
+        );
         if (shifts.includes("Early")) early++;
         if (shifts.includes("Day")) day++;
         if (shifts.includes("Night")) night++;
@@ -1407,17 +1444,24 @@
       const filtered = roster.filter((m) => {
         const schedEntries = Object.entries(m.schedule || {});
         if (activeShiftFilter !== "ALL") {
-          const hasShift = schedEntries.some(([, shift]) => shift === activeShiftFilter);
+          const hasShift = schedEntries.some(([, assignment]) => {
+            const shift = typeof assignment === "string" ? assignment : assignment?.shift;
+            return shift === activeShiftFilter;
+          });
           if (!hasShift) return false;
         }
         if (!query) return true;
         const daysText = schedEntries
-          .map(([k, s]) => `${DAYS.find((d) => d.key === k)?.label || k} ${s}`)
+          .map(([k, assignment]) => {
+            const shift = typeof assignment === "string" ? assignment : assignment?.shift;
+            const location = typeof assignment === "string" ? (m.location || "") : (assignment?.location || m.location || "");
+            return `${DAYS.find((d) => d.key === k)?.label || k} ${shift} ${location}`;
+          })
           .join(" ")
           .toLowerCase();
         return (
           m.name.toLowerCase().includes(query) ||
-          m.location.toLowerCase().includes(query) ||
+          (m.location || "").toLowerCase().includes(query) ||
           daysText.includes(query)
         );
       });
@@ -1436,8 +1480,12 @@
       listEl.innerHTML = filtered.map((m) => {
         const tagsHtml = DAYS.filter((d) => m.schedule && m.schedule[d.key])
           .map((d) => {
-            const shift = m.schedule[d.key];
-            return `<span class="sched-tag ${escapeHtml(shift)}">${d.label} — ${escapeHtml(shift)}</span>`;
+            const assignment = m.schedule[d.key];
+            const shift = typeof assignment === "string" ? assignment : assignment?.shift;
+            const location = typeof assignment === "string"
+              ? (m.location || "")
+              : (assignment?.location || m.location || "");
+            return `<span class="sched-tag ${escapeHtml(shift)}">${d.label} — ${escapeHtml(shift)} — ${escapeHtml(location)}</span>`;
           })
           .join("");
 
@@ -1450,7 +1498,6 @@
           <div class="guard-card ${flashGuardId === m.id ? "flash-gold" : ""}">
             <div class="guard-left">
               <div class="guard-name">${escapeHtml(m.name)}</div>
-              <div class="guard-location">Site: ${escapeHtml(m.location)}</div>
               <div class="guard-schedule-tags">${tagsHtml}</div>
             </div>
             <div class="guard-right">
@@ -1660,9 +1707,16 @@
       }
       const lines = roster.map((m, i) => {
         const sched = DAYS.filter((d) => m.schedule && m.schedule[d.key])
-          .map((d) => `${d.label}: ${m.schedule[d.key]}`)
-          .join(", ");
-        return `${i + 1}. ${m.name} (${m.location}) — ${sched}`;
+          .map((d) => {
+            const assignment = m.schedule[d.key];
+            const shift = typeof assignment === "string" ? assignment : assignment?.shift;
+            const location = typeof assignment === "string"
+              ? (m.location || "")
+              : (assignment?.location || m.location || "");
+            return `${d.label}: ${shift} — ${location}`;
+          })
+          .join("\n");
+        return `${i + 1}. ${m.name}\n${sched}`;
       });
       navigator.clipboard?.writeText(header + lines.join("\n"));
       showToast("Weekly roster copied");
