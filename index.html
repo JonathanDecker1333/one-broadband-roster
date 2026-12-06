@@ -811,19 +811,23 @@
   <div class="modal-backdrop" id="pinModal">
     <div class="modal-box">
       <div class="modal-title">
-        <span>Supervisor Portal Login</span>
+        <span id="pinModalTitle">Supervisor Sign In</span>
         <button class="alert-close" onclick="closePinModal()">&times;</button>
       </div>
-      <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
-        Enter your Supervisor PIN to add, edit, delete, or sync roster updates to all phones.
+      <p id="pinModalDescription" style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">
+        Enter your supervisor password to manage the roster.
       </p>
       <div class="field-group">
-        <label for="pinInput">Supervisor PIN (Default: 1234)</label>
-        <input type="password" id="pinInput" class="input-box" inputmode="numeric" maxlength="8" placeholder="••••" onkeydown="if(event.key==='Enter') submitSupervisorPin()" />
+        <label id="pinInputLabel" for="pinInput">Supervisor Password</label>
+        <input type="password" id="pinInput" class="input-box" autocomplete="current-password" minlength="8" placeholder="Enter password" onkeydown="if(event.key==='Enter') submitSupervisorPin()" />
+      </div>
+      <div class="field-group" id="pinConfirmField" style="display:none; margin-top:10px;">
+        <label for="pinConfirmInput">Confirm Supervisor Password</label>
+        <input type="password" id="pinConfirmInput" class="input-box" autocomplete="new-password" minlength="8" placeholder="Re-enter password" onkeydown="if(event.key==='Enter') submitSupervisorPin()" />
       </div>
       <div class="modal-actions">
         <button class="btn-mini" onclick="closePinModal()">Cancel</button>
-        <button class="btn-mini gold" onclick="submitSupervisorPin()">Unlock Supervisor</button>
+        <button class="btn-mini gold" id="pinSubmitButton" onclick="submitSupervisorPin()">Unlock Supervisor</button>
       </div>
     </div>
   </div>
@@ -857,16 +861,20 @@
     </div>
   </div>
 
-  <!-- Change Supervisor PIN Modal -->
+  <!-- Change Supervisor Password Modal -->
   <div class="modal-backdrop" id="changePinModal">
     <div class="modal-box">
       <div class="modal-title">
-        <span>Change Supervisor PIN</span>
+        <span>Change Supervisor Password</span>
         <button class="alert-close" onclick="closeChangePinModal()">&times;</button>
       </div>
       <div class="field-group" style="margin-bottom:10px;">
-        <label for="newPinInput">New Supervisor PIN (4–8 digits)</label>
-        <input type="password" id="newPinInput" class="input-box" inputmode="numeric" maxlength="8" placeholder="Enter new PIN" />
+        <label for="newPinInput">New Supervisor Password (8+ characters)</label>
+        <input type="password" id="newPinInput" class="input-box" autocomplete="new-password" minlength="8" placeholder="Enter new password" />
+      </div>
+      <div class="field-group">
+        <label for="confirmNewPinInput">Confirm New Password</label>
+        <input type="password" id="confirmNewPinInput" class="input-box" autocomplete="new-password" minlength="8" placeholder="Re-enter new password" />
       </div>
       <div class="modal-actions">
         <button class="btn-mini" onclick="closeChangePinModal()">Cancel</button>
@@ -879,10 +887,6 @@
 
   <!-- Firebase Live Cloud Sync SDK (Graceful Offline Fallback Included) -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
     const DAYS = [
       { key: "Sun", label: "Sunday", short: "S" },
       { key: "Mon", label: "Monday", short: "M" },
@@ -896,6 +900,9 @@
 
     const STORAGE_KEY = "ob_security_roster_v1";
     const PIN_KEY = "ob_security_sup_pin_v1";
+    const PASSWORD_KEY = "ob_security_sup_password_v1";
+    const PENDING_SYNC_KEY = "ob_security_pending_sync_v1";
+    const APP_INSTALLED_KEY = "ob_security_app_installed_v1";
     const LAST_EVENT_KEY = "ob_security_last_event_v1";
 
     let roster = [];
@@ -906,8 +913,10 @@
     let flashGuardId = null;
     let deferredInstallPrompt = null;
 
-    let db = null;
     let sharedDocRef = null;
+    let setFirestoreDoc = null;
+    let unsubscribeCloudListener = null;
+    let cloudSyncPromise = null;
 
     function getFreetown12HrString(includeDate = true) {
       const now = new Date();
@@ -1022,7 +1031,7 @@
       const nowMs = Date.now();
       const time12 = getFreetown12HrString(false);
       const eventId = `evt_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
-      const syncLabel = `Last synced: ${time12}`;
+      const updateLabel = `Last updated: ${time12}`;
 
       lastUpdatedAt = nowMs;
       lastEventId = eventId;
@@ -1031,7 +1040,7 @@
       const payload = {
         roster,
         updatedAt: nowMs,
-        lastSyncText: syncLabel,
+        lastSyncText: updateLabel,
         event: {
           id: eventId,
           message: alertMessage,
@@ -1040,7 +1049,10 @@
       };
 
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-      document.getElementById("lastUpdatedLabel").textContent = syncLabel;
+      localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(payload));
+      document.getElementById("lastUpdatedLabel").textContent = navigator.onLine
+        ? "Saved locally; sync pending"
+        : "Saved offline; will sync when online";
 
       if (highlightId) {
         flashGuardId = highlightId;
@@ -1049,16 +1061,39 @@
 
       renderRoster();
 
-      // Push to Firestore if configured
-      if (sharedDocRef) {
-        try {
-          await Promise.race([
-            setDoc(sharedDocRef, payload),
-            new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 3500))
-          ]);
-        } catch (e) {
-          // Saved locally; will sync when connection is active
+      await syncPendingChanges();
+    }
+
+    async function syncPendingChanges() {
+      const rawPending = localStorage.getItem(PENDING_SYNC_KEY);
+      if (!rawPending) return false;
+
+      if (!sharedDocRef || !setFirestoreDoc) {
+        document.getElementById("lastUpdatedLabel").textContent =
+          "Saved on this device; cloud sync is not configured";
+        return false;
+      }
+      if (!navigator.onLine) {
+        document.getElementById("lastUpdatedLabel").textContent = "Saved offline; will sync when online";
+        return false;
+      }
+
+      try {
+        const payload = JSON.parse(rawPending);
+        await Promise.race([
+          setFirestoreDoc(sharedDocRef, payload),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000))
+        ]);
+        const remaining = localStorage.getItem(PENDING_SYNC_KEY);
+        if (remaining && JSON.parse(remaining).event?.id === payload.event?.id) {
+          localStorage.removeItem(PENDING_SYNC_KEY);
         }
+        document.getElementById("lastUpdatedLabel").textContent = `Last synced: ${getFreetown12HrString(false)}`;
+        return true;
+      } catch (error) {
+        console.warn("Roster cloud sync failed; the local copy is retained for retry.", error);
+        document.getElementById("lastUpdatedLabel").textContent = "Saved locally; sync will retry when online";
+        return false;
       }
     }
 
@@ -1090,14 +1125,67 @@
       }
     });
 
+    window.addEventListener("online", initCloudSync);
+
     async function initCloudSync() {
+      if (cloudSyncPromise) return cloudSyncPromise;
+      if (unsubscribeCloudListener) {
+        await syncPendingChanges();
+        return;
+      }
+
+      cloudSyncPromise = initializeCloudSync();
       try {
-        if (typeof __firebase_config === "undefined" || !__firebase_config) return;
-        const firebaseConfig = JSON.parse(__firebase_config);
-        const app = initializeApp(firebaseConfig);
+        await cloudSyncPromise;
+      } finally {
+        cloudSyncPromise = null;
+      }
+    }
+
+    async function initializeCloudSync() {
+      try {
+        if (!navigator.onLine) {
+          document.getElementById("lastUpdatedLabel").textContent = "Offline mode; changes save on this device";
+          return;
+        }
+
+        let firebaseConfig;
+        let appId = "one-broadband-security";
+        if (typeof __firebase_config !== "undefined" && __firebase_config) {
+          firebaseConfig = typeof __firebase_config === "string"
+            ? JSON.parse(__firebase_config)
+            : __firebase_config;
+          if (typeof __app_id !== "undefined" && __app_id) appId = __app_id;
+        } else {
+          if (location.protocol === "file:") {
+            document.getElementById("lastUpdatedLabel").textContent =
+              "Cloud sync requires HTTPS; changes remain saved on this device";
+            return;
+          }
+          const configModule = await import("./firebase-config.js");
+          firebaseConfig = configModule.firebaseConfig;
+          appId = configModule.rosterAppId || appId;
+        }
+
+        if (!firebaseConfig || !firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.appId) {
+          document.getElementById("lastUpdatedLabel").textContent =
+            "Cloud sync not configured; add Firebase web settings to firebase-config.js";
+          return;
+        }
+
+        const [appSdk, authSdk, firestoreSdk] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+        ]);
+        const { getApps, initializeApp } = appSdk;
+        const { getAuth, signInAnonymously, signInWithCustomToken } = authSdk;
+        const { getFirestore, doc, setDoc, onSnapshot } = firestoreSdk;
+        setFirestoreDoc = setDoc;
+
+        const app = getApps().find((candidate) => candidate.name === "[DEFAULT]") || initializeApp(firebaseConfig);
         const auth = getAuth(app);
-        db = getFirestore(app);
-        const appId = typeof __app_id !== "undefined" ? __app_id : "one-broadband-security";
+        const db = getFirestore(app);
 
         await Promise.race([
           (async () => {
@@ -1111,13 +1199,23 @@
         ]);
 
         sharedDocRef = doc(db, "artifacts", appId, "public", "data", "roster", "weekly_schedule");
-        onSnapshot(sharedDocRef, (snap) => {
-          if (snap.exists()) {
-            applyIncomingPayload(snap.data());
+        unsubscribeCloudListener = onSnapshot(
+          sharedDocRef,
+          (snap) => {
+            if (snap.exists()) applyIncomingPayload(snap.data());
+          },
+          (error) => {
+            unsubscribeCloudListener = null;
+            console.error("Roster cloud listener failed.", error);
+            document.getElementById("lastUpdatedLabel").textContent =
+              `Cloud sync error: ${error.message || "check Firebase access rules"}`;
           }
-        });
+        );
+        await syncPendingChanges();
       } catch (err) {
-        // Offline / standalone GitHub Pages mode continues seamlessly via localStorage
+        console.error("Roster cloud sync initialization failed.", err);
+        document.getElementById("lastUpdatedLabel").textContent =
+          `Cloud sync unavailable: ${err.message || "check Firebase setup and access rules"}`;
       }
     }
 
@@ -1368,8 +1466,55 @@
     };
 
     // 7. Supervisor PIN Separation (?supervisor=1 or 5-Tap Header)
-    function getSavedPin() {
-      return localStorage.getItem(PIN_KEY) || "1234";
+    function getSavedPasswordRecord() {
+      try {
+        return JSON.parse(localStorage.getItem(PASSWORD_KEY) || "null");
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function hasSupervisorPassword() {
+      return Boolean(getSavedPasswordRecord() || localStorage.getItem(PIN_KEY));
+    }
+
+    async function hashSupervisorPassword(password, salt) {
+      const saltBytes = Uint8Array.from(salt.match(/.{2}/g) || [], (byte) => parseInt(byte, 16));
+      const keyMaterial = await crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(password),
+        "PBKDF2",
+        false,
+        ["deriveBits"]
+      );
+      const hash = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt: saltBytes, iterations: 210000, hash: "SHA-256" },
+        keyMaterial,
+        256
+      );
+      return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function saveSupervisorPassword(password) {
+      const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+      const salt = Array.from(saltBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const hash = await hashSupervisorPassword(password, salt);
+      localStorage.setItem(PASSWORD_KEY, JSON.stringify({ salt, hash }));
+      localStorage.removeItem(PIN_KEY);
+    }
+
+    async function verifySupervisorPassword(password) {
+      const record = getSavedPasswordRecord();
+      if (record && record.salt && record.hash) {
+        return (await hashSupervisorPassword(password, record.salt)) === record.hash;
+      }
+
+      const legacyPassword = localStorage.getItem(PIN_KEY);
+      if (legacyPassword && password === legacyPassword) {
+        await saveSupervisorPassword(password);
+        return true;
+      }
+      return false;
     }
 
     function setSupervisorState(unlocked) {
@@ -1381,7 +1526,17 @@
     }
 
     window.openPinModal = () => {
+      const needsSetup = !hasSupervisorPassword();
       document.getElementById("pinInput").value = "";
+      document.getElementById("pinConfirmInput").value = "";
+      document.getElementById("pinModalTitle").textContent = needsSetup ? "Create Supervisor Password" : "Supervisor Sign In";
+      document.getElementById("pinModalDescription").textContent = needsSetup
+        ? "Create a password on this device before managing the roster. Use at least 8 characters."
+        : "Enter your supervisor password to manage the roster.";
+      document.getElementById("pinInputLabel").textContent = needsSetup ? "Create Supervisor Password" : "Supervisor Password";
+      document.getElementById("pinInput").autocomplete = needsSetup ? "new-password" : "current-password";
+      document.getElementById("pinConfirmField").style.display = needsSetup ? "block" : "none";
+      document.getElementById("pinSubmitButton").textContent = needsSetup ? "Set Password & Unlock" : "Unlock Supervisor";
       document.getElementById("pinModal").classList.add("open");
       setTimeout(() => document.getElementById("pinInput").focus(), 80);
     };
@@ -1390,9 +1545,25 @@
       document.getElementById("pinModal").classList.remove("open");
     };
 
-    window.submitSupervisorPin = () => {
-      const entered = document.getElementById("pinInput").value.trim();
-      if (entered === getSavedPin()) {
+    window.submitSupervisorPin = async () => {
+      const entered = document.getElementById("pinInput").value;
+      if (!hasSupervisorPassword()) {
+        if (entered.length < 8) {
+          showToast("Use at least 8 characters for your password");
+          return;
+        }
+        if (entered !== document.getElementById("pinConfirmInput").value) {
+          showToast("Passwords do not match");
+          return;
+        }
+        await saveSupervisorPassword(entered);
+        closePinModal();
+        setSupervisorState(true);
+        showToast("Supervisor password created");
+        return;
+      }
+
+      if (await verifySupervisorPassword(entered)) {
         closePinModal();
         setSupervisorState(true);
         showToast("Supervisor Portal unlocked");
@@ -1408,6 +1579,7 @@
 
     window.openChangePinModal = () => {
       document.getElementById("newPinInput").value = "";
+      document.getElementById("confirmNewPinInput").value = "";
       document.getElementById("changePinModal").classList.add("open");
     };
 
@@ -1415,15 +1587,19 @@
       document.getElementById("changePinModal").classList.remove("open");
     };
 
-    window.saveNewPin = () => {
-      const np = document.getElementById("newPinInput").value.trim();
-      if (np.length < 4) {
-        showToast("PIN must be at least 4 digits");
+    window.saveNewPin = async () => {
+      const newPassword = document.getElementById("newPinInput").value;
+      if (newPassword.length < 8) {
+        showToast("Use at least 8 characters for your password");
         return;
       }
-      localStorage.setItem(PIN_KEY, np);
+      if (newPassword !== document.getElementById("confirmNewPinInput").value) {
+        showToast("Passwords do not match");
+        return;
+      }
+      await saveSupervisorPassword(newPassword);
       closeChangePinModal();
-      showToast("Supervisor PIN updated");
+      showToast("Supervisor password updated");
     };
 
     // Secret 5-tap trigger on header title
@@ -1494,9 +1670,17 @@
 
     // 9. PWA Install Prompt
     window.addEventListener("beforeinstallprompt", (e) => {
+      if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true) return;
       e.preventDefault();
+      localStorage.removeItem(APP_INSTALLED_KEY);
       deferredInstallPrompt = e;
       document.getElementById("installAppBtn").style.display = "inline-flex";
+    });
+
+    window.addEventListener("appinstalled", () => {
+      localStorage.setItem(APP_INSTALLED_KEY, "true");
+      deferredInstallPrompt = null;
+      document.getElementById("installAppBtn").style.display = "none";
     });
 
     window.triggerInstallApp = async () => {
@@ -1506,6 +1690,10 @@
       deferredInstallPrompt = null;
       document.getElementById("installAppBtn").style.display = "none";
     };
+
+    if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true || localStorage.getItem(APP_INSTALLED_KEY) === "true") {
+      document.getElementById("installAppBtn").style.display = "none";
+    }
 
     function showToast(msg) {
       const t = document.getElementById("toast");
