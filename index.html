@@ -594,6 +594,41 @@
       display: flex;
     }
 
+    .arrival-status {
+      width: 100%;
+      margin-top: 8px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: rgba(134, 239, 172, 0.10);
+      border: 1px solid rgba(134, 239, 172, 0.30);
+      color: var(--day);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .arrival-status.pending {
+      background: rgba(251, 191, 36, 0.10);
+      border-color: rgba(251, 191, 36, 0.35);
+      color: #FDE68A;
+    }
+
+    .btn-arrival {
+      background: linear-gradient(135deg, var(--gold-bright) 0%, var(--gold-primary) 100%);
+      color: #09090B;
+      border: none;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .guard-arrival-actions {
+      display: flex;
+      align-items: center;
+      margin-top: 8px;
+    }
+
     .btn-edit {
       background: rgba(105, 200, 234, 0.14);
       color: var(--gold-bright);
@@ -1030,6 +1065,19 @@
       return schedule;
     }
 
+    function getFreetownDayKey() {
+      const weekday = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Africa/Freetown",
+        weekday: "short"
+      }).format(new Date());
+      const map = { Sun: "Sun", Mon: "Mon", Tue: "Tue", Wed: "Wed", Thu: "Thu", Fri: "Fri", Sat: "Sat" };
+      return map[weekday] || "Sun";
+    }
+
+    function getMemberArrival(member, dayKey = getFreetownDayKey()) {
+      return member.arrivals?.[dayKey] || null;
+    }
+
     // 3. Local Storage & Multi-Phone Cloud Sync
     function loadLocalState() {
       try {
@@ -1387,6 +1435,52 @@
       showToast(`${member.name} removed`);
     };
 
+    window.reachSite = async (id) => {
+      const member = roster.find((m) => m.id === id);
+      if (!member) return;
+
+      const dayKey = getFreetownDayKey();
+      const assignment = member.schedule?.[dayKey];
+      if (!assignment) {
+        showToast(`${member.name} is not scheduled at this work site today`);
+        return;
+      }
+
+      let coords = null;
+      if (navigator.geolocation) {
+        try {
+          const position = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: true,
+              timeout: 8000,
+              maximumAge: 30000
+            });
+          });
+          coords = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracyMeters: Math.round(position.coords.accuracy)
+          };
+        } catch (_) {
+          // Arrival time is still recorded if the browser denies location access.
+        }
+      }
+
+      const nowMs = Date.now();
+      const arrival = {
+        reachedAt: nowMs,
+        timeText: getFreetown12HrString(false),
+        dayKey,
+        coords
+      };
+      member.arrivals = { ...(member.arrivals || {}) };
+      member.arrivals[dayKey] = arrival;
+
+      await persistAndBroadcast(`${member.name} reached site at ${arrival.timeText}${coords ? " (location recorded)" : ""}.`, id);
+      showToast(`${member.name} arrival sent to supervisor`);
+      triggerIncomingPhoneAlert(`${member.name} reached site at ${arrival.timeText}.`, arrival.timeText);
+    };
+
     window.syncAndNotifyAllPhones = async () => {
       if (!isSupervisor) return;
       const msg = `Supervisor synced the latest One Broadband Security roster (${roster.length} guard${roster.length === 1 ? "" : "s"}).`;
@@ -1489,6 +1583,18 @@
           })
           .join("");
 
+        const todayKey = getFreetownDayKey();
+        const todayAssignment = m.schedule?.[todayKey];
+        const todayLocation = typeof todayAssignment === "string"
+          ? (m.location || "")
+          : (todayAssignment?.location || m.location || "");
+        const arrival = getMemberArrival(m, todayKey);
+        const arrivalHtml = arrival
+          ? `<div class="arrival-status">Reached site: ${escapeHtml(arrival.timeText)}${todayLocation ? ` — ${escapeHtml(todayLocation)}` : ""}</div>`
+          : todayAssignment
+            ? `<div class="arrival-status pending">Not yet reached site today${todayLocation ? ` — ${escapeHtml(todayLocation)}` : ""}</div>`
+            : "";
+
         const dotsHtml = DAYS.map((d) => {
           const isOn = Boolean(m.schedule && m.schedule[d.key]);
           return `<span class="day-dot ${isOn ? "on" : ""}" title="${d.label}">${d.short}</span>`;
@@ -1499,9 +1605,11 @@
             <div class="guard-left">
               <div class="guard-name">${escapeHtml(m.name)}</div>
               <div class="guard-schedule-tags">${tagsHtml}</div>
+              ${arrivalHtml}
             </div>
             <div class="guard-right">
               <div class="mini-week-dots">${dotsHtml}</div>
+              ${todayAssignment ? `<div class="guard-arrival-actions"><button class="btn-arrival" onclick="reachSite('${m.id}')">${arrival ? "Update Arrival" : "Reached Site"}</button></div>` : ""}
               <div class="sup-card-actions ${isSupervisor ? "active" : ""}">
                 <button class="btn-edit" onclick="openEditModal('${m.id}')">Edit</button>
                 <button class="btn-delete" onclick="deleteGuard('${m.id}')">Delete</button>
@@ -1716,7 +1824,9 @@
             return `${d.label}: ${shift} — ${location}`;
           })
           .join("\n");
-        return `${i + 1}. ${m.name}\n${sched}`;
+        const todayArrival = getMemberArrival(m);
+        const arrivalText = todayArrival ? `\nReached site: ${todayArrival.timeText}` : "";
+        return `${i + 1}. ${m.name}\n${sched}${arrivalText}`;
       });
       navigator.clipboard?.writeText(header + lines.join("\n"));
       showToast("Weekly roster copied");
